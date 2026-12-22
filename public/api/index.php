@@ -2758,9 +2758,18 @@ try {
   }
    if($path==='/api/telegram/status'&&$method==='GET'){
     Autentikasi::requireRole(['pemilik','admin']);
-    $resW = panggilWorkerHttp('GET', '/api/status', null, 9, 4, 1);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+      session_write_close();
+    }
+    $resW = panggilWorkerHttp('GET', '/api/status', null, 12, 6, 1);
     if(!$resW['ok']){
       $errMsg = trim((string)($resW['error'] ?? ''));
+      if ($errMsg === '' && ($resW['code'] ?? 0) >= 400) {
+        $detail = trim((string)($resW['data']['detail'] ?? $resW['data']['pesan'] ?? ''));
+        $errMsg = $detail !== ''
+          ? "Worker Telegram mengembalikan HTTP {$resW['code']}: {$detail}"
+          : "Worker Telegram mengembalikan HTTP {$resW['code']}.";
+      }
       Respons::ok([
         'status'=>'offline',
         'terhubung'=>false,
@@ -2781,6 +2790,9 @@ try {
   }
   if($path==='/api/telegram/kirim'&&$method==='POST'){
     Autentikasi::requireRole(['pemilik','admin']);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+      session_write_close();
+    }
     $resW = panggilWorkerHttp('POST', '/api/kirim-perintah', $body, 45, 5);
     if($resW['error'] || $resW['code'] === 0){Respons::fail(502,'Koneksi ke worker Telegram gagal atau waktu tunggu habis: '.($resW['error'] ?: 'tidak ada respons'));}
     if($resW['code']>=400){Respons::fail($resW['code'],$resW['data']['detail']??'Perintah Telegram gagal diproses.');}
