@@ -194,6 +194,7 @@ function panggilWorkerHttp(string $method, string $endpoint, ?array $payload = n
 
     $maxAttempts = max(1, 1 + $retries);
     $last = ['ok' => false, 'code' => 0, 'error' => '', 'data' => []];
+    $pretransferRetried = false;
     for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
         if ($attempt > 0) {
             usleep(250000);
@@ -216,6 +217,7 @@ function panggilWorkerHttp(string $method, string $endpoint, ?array $payload = n
         $res = curl_exec($ch);
         $err = curl_error($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $pretransferTime = (float)curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME);
         curl_close($ch);
         $json = $res ? (json_decode((string)$res, true) ?: []) : [];
         if ($err === '' && $code >= 500 && empty($json)) {
@@ -227,14 +229,33 @@ function panggilWorkerHttp(string $method, string $endpoint, ?array $payload = n
         }
         $last = ['ok' => !$err && $code >= 200 && $code < 400 && !empty($json), 'code' => $code, 'error' => $err, 'data' => $json];
         $isTransient = $err !== '' || $code === 0 || in_array($code, [502, 503, 504, 520, 522, 524, 530], true);
-        if ($last['ok'] || !$isTransient) {
+        if ($last['ok']) {
+            break;
+        }
+        $canPretransferRetry = !$pretransferRetried && $code === 0 && $pretransferTime <= 0.0;
+        if ($canPretransferRetry && $attempt + 1 >= $maxAttempts) {
+            $pretransferRetried = true;
+            $maxAttempts++;
+            continue;
+        }
+        if (!$isTransient) {
             break;
         }
     }
     return $last;
 }
 function panggilWorkerTelegram(string $endpoint, array $payload, int $timeout = 60): array {
-    return panggilWorkerHttp('POST', $endpoint, $payload, $timeout, 5, 0);
+    $ep = '/' . ltrim($endpoint, '/');
+    $safeRetryEndpoints = [
+        '/api/ekstrak-netflix',
+        '/api/cek-produk-menu',
+        '/api/pelajari-bot',
+        '/api/auto-cari-harga',
+        '/api/cek-status-pesanan',
+        '/api/batal-pesanan-bot',
+    ];
+    $retries = in_array($ep, $safeRetryEndpoints, true) ? 1 : 0;
+    return panggilWorkerHttp('POST', $ep, $payload, $timeout, 8, $retries);
 }
 function kirimNotifPemilikAdmin(PDO $db, string $jenis, string $judul, string $pesan, ?string $tautan = null): void {
     $judulClean = mb_substr(trim($judul), 0, 180);
