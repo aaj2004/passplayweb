@@ -247,6 +247,27 @@ final class ResellerCanvaPublik {
             if (empty($ec['encryption']) || $ec['encryption'] === 'none') {
                 $mail->SMTPAutoTLS = false;
             }
+            // Diagnostik koneksi produksi: sengaja tidak mencatat kredensial, penerima,
+            // atau isi email. Ini membantu membedakan cache DNS PHP-FPM dari masalah
+            // host/port SMTP saat hosting dan terminal menghasilkan resolusi berbeda.
+            $smtpHost = trim((string)$ec['host']);
+            $ipv4 = $smtpHost !== '' ? (@gethostbynamel($smtpHost) ?: []) : [];
+            $ipv6 = [];
+            if ($smtpHost !== '' && function_exists('dns_get_record') && defined('DNS_AAAA')) {
+                $aaaa = @dns_get_record($smtpHost, DNS_AAAA) ?: [];
+                foreach ($aaaa as $record) {
+                    if (is_array($record) && !empty($record['ipv6'])) $ipv6[] = (string)$record['ipv6'];
+                }
+            }
+            error_log(sprintf(
+                '[PassPlay SMTP diagnosa] sapi=%s host=%s port=%d encryption=%s ipv4=%s ipv6=%s',
+                PHP_SAPI,
+                $smtpHost,
+                (int)$mail->Port,
+                (string)($ec['encryption'] ?? 'none'),
+                implode(',', array_slice($ipv4, 0, 4)) ?: '-',
+                implode(',', array_slice($ipv6, 0, 4)) ?: '-'
+            ));
             $mail->CharSet = 'UTF-8';
             $mail->setFrom($ec['from_address'], $ec['from_name']);
             $mail->addAddress($to);
