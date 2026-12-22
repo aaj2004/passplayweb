@@ -259,14 +259,29 @@ final class ResellerCanvaPublik {
                     if (is_array($record) && !empty($record['ipv6'])) $ipv6[] = (string)$record['ipv6'];
                 }
             }
+            $probeErrno = 0;
+            $probeError = '';
+            $probeTarget = (($ec['encryption'] ?? '') === 'ssl' ? 'ssl://' : 'tcp://') . $smtpHost . ':' . (int)$mail->Port;
+            $probeContext = stream_context_create(['ssl' => [
+                'peer_name' => $smtpHost,
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'SNI_enabled' => true,
+            ]]);
+            $probe = $smtpHost !== '' ? @stream_socket_client($probeTarget, $probeErrno, $probeError, 8, STREAM_CLIENT_CONNECT, $probeContext) : false;
+            $probeOk = is_resource($probe);
+            if ($probeOk) fclose($probe);
             error_log(sprintf(
-                '[PassPlay SMTP diagnosa] sapi=%s host=%s port=%d encryption=%s ipv4=%s ipv6=%s',
+                '[PassPlay SMTP diagnosa] sapi=%s host=%s port=%d encryption=%s ipv4=%s ipv6=%s probe=%s probe_errno=%d probe_error=%s',
                 PHP_SAPI,
                 $smtpHost,
                 (int)$mail->Port,
                 (string)($ec['encryption'] ?? 'none'),
                 implode(',', array_slice($ipv4, 0, 4)) ?: '-',
-                implode(',', array_slice($ipv6, 0, 4)) ?: '-'
+                implode(',', array_slice($ipv6, 0, 4)) ?: '-',
+                $probeOk ? 'ok' : 'gagal',
+                $probeErrno,
+                $probeError !== '' ? substr($probeError, 0, 180) : '-'
             ));
             $mail->CharSet = 'UTF-8';
             $mail->setFrom($ec['from_address'], $ec['from_name']);
