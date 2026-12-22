@@ -1,0 +1,60 @@
+{
+  "_ui-CQNTqNKz.js": {
+    "file": "assets/ui-CQNTqNKz.js",
+    "name": "ui"
+  },
+  "index.html": {
+    "file": "assets/index-BQn0MhoI.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_ui-CQNTqNKz.js"
+    ],
+    "dynamicImports": [
+      "src/components/SupplierConnectorsPanel.tsx",
+      "src/components/ResellerPortalView.tsx",
+      "src/components/ResellerAdminPanel.tsx"
+    ],
+    "css": [
+      "assets/index-DqaKnNJt.css"
+    ],
+    "assets": [
+      "assets/canva-logo-CTmGtOJZ.png"
+    ]
+  },
+  "src/assets/canva-logo.png": {
+    "file": "assets/canva-logo-CTmGtOJZ.png",
+    "src": "src/assets/canva-logo.png"
+  },
+  "src/components/ResellerAdminPanel.tsx": {
+    "file": "assets/ResellerAdminPanel-dsaNILpU.js",
+    "name": "ResellerAdminPanel",
+    "src": "src/components/ResellerAdminPanel.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_ui-CQNTqNKz.js"
+    ]
+  },
+  "src/components/ResellerPortalView.tsx": {
+    "file": "assets/ResellerPortalView-0dWWAl6L.js",
+    "name": "ResellerPortalView",
+    "src": "src/components/ResellerPortalView.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_ui-CQNTqNKz.js"
+    ]
+  },
+  "src/components/SupplierConnectorsPanel.tsx": {
+    "file": "assets/SupplierConnectorsPanel-CuQNq93x.js",
+    "name": "SupplierConnectorsPanel",
+    "src": "src/components/SupplierConnectorsPanel.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_ui-CQNTqNKz.js"
+    ]
+  }
+}
