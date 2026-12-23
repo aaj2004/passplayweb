@@ -95,7 +95,7 @@ $res = $tester->request('POST', '/api/email/kirim', [
 assertSmtp($res['status'] === 422, 'Tautan non-HTTPS ditolak (422)');
 
 // 4. Jalankan mock SMTP server di background menggunakan python
-$proc = proc_open('python backend/tests/mock_smtp.py', [
+$proc = proc_open('python ' . escapeshellarg(__DIR__ . '/mock_smtp.py'), [
     0 => ['pipe', 'r'],
     1 => ['pipe', 'w'],
     2 => ['pipe', 'w'],

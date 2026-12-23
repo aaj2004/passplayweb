@@ -1,3 +1,17 @@
+node_modules/
+/src/
+/docs/
+/BEHAVIOR-CONTRACT.md
+/DESIGN-SYSTEM.md
+/README.md
+/index.html
+/package.json
+/package-lock.json
+/postcss.config.js
+/tailwind.config.js
+/tsconfig.json
+/vite.config.ts
+
 vendor/
 Z_DB/
 storage/
