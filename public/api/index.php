@@ -416,6 +416,13 @@ function pastikanKonektorUntukBot(PDO $db, string $namaSupplier, string $usernam
 function normalisasiTeksCariProduk(string $teks): string {
     $low = strtolower(trim($teks));
     $low = str_replace(['cacput', 'cap cut', 'aligh motion', 'alightmotion', 'piscart'], ['capcut', 'capcut', 'alight motion', 'alight motion', 'picsart'], $low);
+    // Alias yang lazim dipakai katalog bot supplier. Ini membuat Agent mencocokkan
+    // makna produk, bukan hanya ejaan persis dari satu supplier.
+    $low = (string)preg_replace('/\b(?:yt|youtube)\b/u', 'youtube', $low);
+    $low = (string)preg_replace('/\b(?:express\s*vpn|vpn\s*express|expressvpn)\b/u', 'expressvpn', $low);
+    $low = (string)preg_replace('/\b(?:ind\s*plan|indplan|individual\s*plan)\b/u', 'individual', $low);
+    $low = (string)preg_replace('/\b(?:fam\s*plan|famplan|family\s*plan)\b/u', 'family', $low);
+    $low = (string)preg_replace('/\b(?:priv|private)\b/u', 'private', $low);
     return trim((string)preg_replace('/[^a-z0-9]+/', ' ', $low));
 }
 function ekstrakInfoDurasiTipe(string $teks): ?array {
@@ -488,6 +495,11 @@ function tokenMerekInduk(string $namaProduk): array {
     $stop = ['pro', 'premium', 'plus', 'uhd', '4k', 'vip', 'plan', 'family', 'famplan', 'indplan', 'individual', 'private', 'privat', 'sharing', 'shared', 'link', 'invite', 'account', 'akun', 'key', 'resmi', 'official', 'anti', 'limit', 'hari', 'day', 'days', 'bulan', 'month', 'months', 'tahun', 'year', 'lifetime'];
     $words = array_values(array_filter(explode(' ', normalisasiTeksCariProduk($namaProduk)), fn($w) => (strlen($w) >= 2 && !in_array($w, $stop, true) && !ctype_digit($w))));
     return !empty($words) ? $words : array_values(array_filter(explode(' ', normalisasiTeksCariProduk($namaProduk)), fn($w) => strlen($w) >= 2));
+}
+function tokenTipeAksesProduk(string $namaProduk): array {
+    $known = ['individual', 'family', 'private', 'sharing', 'edu', 'student', 'business'];
+    $words = explode(' ', normalisasiTeksCariProduk($namaProduk));
+    return array_values(array_unique(array_filter($words, fn(string $word): bool => in_array($word, $known, true))));
 }
 function buatKodeVarianUnik(PDO $db, string $namaProduk, string $suffix): string {
     $words = tokenMerekInduk($namaProduk);
@@ -988,6 +1000,7 @@ function enrichItemsDenganSaranProduk(PDO $db, array $items, int $konId, callabl
         $itemNorm = normalisasiTeksCariProduk($itemNama);
         $itemWords = explode(' ', $itemNorm);
         $itemDur = ekstrakInfoDurasiTipe($itemNama);
+        $itemTipeAkses = tokenTipeAksesProduk($itemNama);
         $saranProd = null;
         $matchedMaster = null;
 
@@ -997,6 +1010,9 @@ function enrichItemsDenganSaranProduk(PDO $db, array $items, int $konId, callabl
             if (empty($pTokens)) continue;
             $primary = $pTokens[0];
             if (!in_array($primary, $itemWords, true) && !str_contains($itemNorm, $primary)) continue;
+            $produkTipeAkses = tokenTipeAksesProduk((string)$p['nama']);
+            // Jangan samakan paket Family/Individual/Private hanya karena mereknya sama.
+            if (!empty($itemTipeAkses) && !empty($produkTipeAkses) && empty(array_intersect($itemTipeAkses, $produkTipeAkses))) continue;
 
             if (!$matchedMaster) $matchedMaster = $groups[trim((string)$p['nama'])] ?? null;
             $prodDur = $durCache[(int)$p['id']] ?? null;
@@ -1004,6 +1020,7 @@ function enrichItemsDenganSaranProduk(PDO $db, array $items, int $konId, callabl
             foreach ($pTokens as $pw) {
                 if (in_array($pw, $itemWords, true) || str_contains($itemNorm, $pw)) $score += 5;
             }
+            if (!empty($itemTipeAkses) && !empty(array_intersect($itemTipeAkses, $produkTipeAkses))) $score += 40;
             if ($itemDur !== null && $prodDur !== null) {
                 if ($prodDur === $itemDur['key']) {
                     $score += 1000;
@@ -1020,6 +1037,9 @@ function enrichItemsDenganSaranProduk(PDO $db, array $items, int $konId, callabl
         $it['saran_produk_id'] = $saranProd['id'] ?? null;
         $it['saran_produk_nama'] = $saranProd['nama'] ?? null;
         $it['saran_produk_kode'] = $saranProd['kode'] ?? null;
+        $it['saran_produk_keyakinan'] = $saranProd
+            ? ($saranProd['score'] >= 1000 ? 'tinggi' : ($saranProd['score'] >= 50 ? 'sedang' : 'rendah'))
+            : 'tidak_ada';
 
         $it['saran_buat_tipe'] = null;
         if ($matchedMaster && $itemDur !== null && empty($matchedMaster['durasi_terdaftar'][$itemDur['key']]) && !str_contains($itemNama, '+') && empty($it['is_grup'])) {
@@ -3293,15 +3313,71 @@ try {
     if (!$kon) Respons::fail(404, 'Konektor supplier tidak ditemukan.');
     $items = $body['items'] ?? [];
     if (!is_array($items) || empty($items)) Respons::fail(422, 'Pilih minimal satu item varian untuk dipasangkan.');
+    $buatProdukOtomatis = filter_var($body['buat_produk_otomatis'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
     $saved = 0;
-    foreach ($items as $it) {
-      if (pasangkanMappingSupplier($db, $kon, is_array($it) ? $it : [], $json, $decode)) {
-        $saved++;
+    $dibuat = 0;
+    $dipakai = 0;
+    $produkDalamBatch = [];
+    $cekProdukAktif = $db->prepare("SELECT id FROM produk WHERE id = ? AND status = 'aktif' AND internal_canva = 0 LIMIT 1");
+    $db->beginTransaction();
+    try {
+      foreach ($items as $it) {
+        if (!is_array($it)) continue;
+        $prodId = (int)($it['produk_id'] ?? 0);
+        $label = trim((string)($it['label_produk_wajib'] ?? ''));
+        if ($prodId <= 0 && $buatProdukOtomatis && $label !== '') {
+          // Jangan membuat duplikat bila produk dengan nama item bot telah ada.
+          $cariProduk = $db->prepare("SELECT id FROM produk WHERE status = 'aktif' AND internal_canva = 0 AND LOWER(TRIM(nama)) = LOWER(TRIM(?)) LIMIT 1");
+          $cariProduk->execute([$label]);
+          $prodId = (int)($cariProduk->fetchColumn() ?: 0);
+          if ($prodId > 0) {
+            $dipakai++;
+          } else {
+            $hargaModal = max(0, (float)($it['harga_terakhir'] ?? $it['harga'] ?? 0));
+            $kode = buatKodeVarianUnik($db, $label, 'BOT');
+            $buat = $db->prepare("INSERT INTO produk(kategori_id,nama,kode,deskripsi,jenis,harga_modal_default,harga_jual_default,bukti_izin,memerlukan_durasi,opsi_durasi,kolom_kustom,alur_status,izin_pengalihan,sumber_perolehan,dibuat_oleh,internal_canva,invite_url) VALUES(NULL,?,?,?,?,?,?,NULL,0,?,?,?,'belum_dipastikan',NULL,?,0,NULL)");
+            $buat->execute([
+              $label,
+              $kode,
+              'Dibuat otomatis dari katalog bot ' . $kon['nama_supplier'] . '. Harga jual perlu ditetapkan sebelum dijual.',
+              'layanan',
+              $hargaModal,
+              0,
+              $json([]),
+              $json([]),
+              $json(['menunggu', 'diproses', 'selesai']),
+              $u['id'],
+            ]);
+            $prodId = (int)$db->lastInsertId();
+            $dibuat++;
+          }
+          $it['produk_id'] = $prodId;
+        }
+        if ($prodId <= 0) {
+          throw new DomainException('Setiap item harus memiliki produk target atau aktifkan pembuatan produk otomatis.');
+        }
+        $cekProdukAktif->execute([$prodId]);
+        if (!$cekProdukAktif->fetchColumn()) {
+          throw new DomainException('Produk target tidak tersedia, telah diarsipkan, atau bukan produk yang dapat dipasangkan ke bot.');
+        }
+        // Satu produk hanya memiliki satu alur untuk satu konektor. Menolak duplikasi
+        // mencegah item terakhir diam-diam menimpa tombol/durasi item sebelumnya.
+        if (isset($produkDalamBatch[$prodId])) {
+          throw new DomainException('Satu produk tidak dapat dipasangkan ke dua item bot pada konektor yang sama. Buat varian produk terpisah untuk tiap durasi/paket.');
+        }
+        $produkDalamBatch[$prodId] = true;
+        if (pasangkanMappingSupplier($db, $kon, $it, $json, $decode)) {
+          $saved++;
+        }
       }
+      $db->commit();
+    } catch (Throwable $e) {
+      if ($db->inTransaction()) $db->rollBack();
+      throw $e;
     }
-    $audit('pasangkan_varian', 'konektor_supplier', $konId, ['jumlah' => $saved]);
-    Respons::ok(['tersimpan' => $saved], "{$saved} mapping varian berhasil dipasangkan ke konektor {$kon['nama_supplier']}.");
+    $audit('pasangkan_varian', 'konektor_supplier', $konId, ['jumlah' => $saved, 'produk_dibuat_otomatis' => $dibuat, 'produk_dipakai' => $dipakai]);
+    Respons::ok(['tersimpan' => $saved, 'produk_dibuat_otomatis' => $dibuat, 'produk_dipakai' => $dipakai], "{$saved} mapping varian berhasil dipasangkan ke konektor {$kon['nama_supplier']}. {$dibuat} produk dibuat otomatis.");
   }
 
   // ==================== ROUTE SUPPLIER BOT TELEGRAM & KOMPARASI HARGA ====================

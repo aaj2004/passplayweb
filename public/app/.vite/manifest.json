@@ -4,7 +4,7 @@
     "name": "ui"
   },
   "index.html": {
-    "file": "assets/index-C4BIjc-G.js",
+    "file": "assets/index-DLJQ5gFp.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -17,7 +17,7 @@
       "src/components/ResellerAdminPanel.tsx"
     ],
     "css": [
-      "assets/index-DqaKnNJt.css"
+      "assets/index-Sf0A1Anl.css"
     ],
     "assets": [
       "assets/canva-logo-CTmGtOJZ.png"
@@ -28,7 +28,7 @@
     "src": "src/assets/canva-logo.png"
   },
   "src/components/ResellerAdminPanel.tsx": {
-    "file": "assets/ResellerAdminPanel-C4FGiY4A.js",
+    "file": "assets/ResellerAdminPanel-DJdLoBPW.js",
     "name": "ResellerAdminPanel",
     "src": "src/components/ResellerAdminPanel.tsx",
     "isDynamicEntry": true,
@@ -38,7 +38,7 @@
     ]
   },
   "src/components/ResellerPortalView.tsx": {
-    "file": "assets/ResellerPortalView-BS8dCHHh.js",
+    "file": "assets/ResellerPortalView-B4R7Z2f-.js",
     "name": "ResellerPortalView",
     "src": "src/components/ResellerPortalView.tsx",
     "isDynamicEntry": true,
@@ -48,7 +48,7 @@
     ]
   },
   "src/components/SupplierConnectorsPanel.tsx": {
-    "file": "assets/SupplierConnectorsPanel-B6eEnyr4.js",
+    "file": "assets/SupplierConnectorsPanel-34eRBBjP.js",
     "name": "SupplierConnectorsPanel",
     "src": "src/components/SupplierConnectorsPanel.tsx",
     "isDynamicEntry": true,
